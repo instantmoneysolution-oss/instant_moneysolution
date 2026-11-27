@@ -49,6 +49,17 @@
       const h = data.health || {};
       const w = data.worker || {};
 
+      const ex = data.exclusions;
+
+      $('ims-v2-exclusions').textContent = ex
+        ? 'Auto Excluded: ' +
+          Number(ex.excluded_contacts || 0) +
+          ' | STOP Blocked: ' +
+          Number(ex.stop_blocked_contacts || 0) +
+          ' | Remaining Potential: ' +
+          Number(ex.remaining_contacts || 0)
+        : 'Exclusion data unavailable';
+      
       const total = Number(h.total_contacts || 0);
       const pending = Number(h.pending_contacts || 0);
       const processed = Math.max(0, total - pending);
@@ -163,6 +174,11 @@
       </div>
 
       <p id="ims-v2-health"></p>
+
+      <p id="ims-v2-exclusions"
+         style="font-weight:600;color:#92400e">
+      </p>
+      
       <p id="ims-v2-heartbeat"></p>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap">
