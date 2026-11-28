@@ -154,8 +154,8 @@
           : 'Not started');
 
       $('ims-v2-notice').textContent =
-        (data.v2_sending_enabled === true ? 'Background sending: ENABLED' : 'Background sending: NOT ACTIVATED') +
-        (w.pause_reason ? ' | ' + w.pause_reason : '');
+        (data.v2_sending_enabled === true ? 'Background worker: ENABLED' : 'Background worker: NOT ACTIVATED') +
+        (w.pause_reason ? ' | ' + w.pause_reason : '') + (w.last_error ? ' | ' + w.last_error : '') + (!w.worker_status && data.campaign.status !== 'draft' ? ' | Historical campaign: no V2 worker attached.' : '');
 
     } catch (e) {
       snapshot = null;
@@ -168,10 +168,10 @@
   }
 
   function init() {
-    const manager = $('ims-send-manager');
+    const toolbar = $('reportCampaign')?.closest('.report-toolbar');
     const campaign = $('reportCampaign');
 
-    if (!manager || !campaign) return false;
+    if (!toolbar || !campaign) return false;
     if ($('ims-v2-progress')) return true;
 
     const panel = document.createElement('section');
@@ -194,7 +194,7 @@
     ];
 
     panel.innerHTML = `
-      <h3>IMS Campaign Manager V2 - Live Progress</h3>
+      <h3>IMS Campaign Manager V2 - Campaign Controls & Live Progress</h3>
 
       <p id="ims-v2-status">Select campaign</p>
       <strong id="ims-v2-counts">0 / 0</strong>
@@ -236,12 +236,12 @@
       <p id="ims-v2-heartbeat"></p>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn" type="button" id="ims-v2-start" disabled>Start V2</button>
+        <button class="btn" type="button" id="ims-v2-start" disabled>Start</button>
         <button class="btn" type="button" id="ims-v2-pause" disabled>Pause</button>
         <button class="btn" type="button" id="ims-v2-resume" disabled>Resume</button>
         <button class="btn" type="button" id="ims-v2-stop" disabled>Stop</button>
         <button type="button" id="ims-v2-refresh">
-          Refresh V2
+          Refresh Status
         </button>
       </div>
 
@@ -250,10 +250,10 @@
         Background sending: NOT ACTIVATED
       </p>
 
-      <small>Automatic refresh every 15 seconds.</small>
+      <small>Status refresh every 15 seconds. Sending runs on the server, not in this browser.</small>
     `;
 
-    manager.insertAdjacentElement('afterend', panel);
+    toolbar.insertAdjacentElement('afterend', panel);
 
     $('ims-v2-refresh').addEventListener('click', refreshV2);
     for (const command of commands) $('ims-v2-' + command).addEventListener('click', () => control(command));

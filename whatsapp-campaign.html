@@ -161,7 +161,7 @@
             <p class="muted" id="reportDetail"></p>
           </div>
           <div class="notice" style="margin-top:13px">
-            <b>Delivery report is read-only. Use Send Manager to send campaigns.</b> These figures come from current database records; Meta accepting a message does not confirm delivery. Delivery events are not applied by this read-only report. Status reconciler and live delivery verification are still pending.
+            <b>Delivery report is read-only. Use the V2 Campaign Controls above to start or resume campaigns.</b> These figures come from current database records; Meta accepting a message does not confirm delivery. Delivery events are not applied by this read-only report. Status reconciler and live delivery verification are still pending.
           </div>
         </section>
         <div class="grid">
@@ -233,11 +233,11 @@
             </label>
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
               <button type="button" class="btn" id="saveDraftBtn" disabled>Save Draft (No Sending)</button>
-              <button type="button" class="btn btn-primary" id="sendBtn" disabled title="Sending backend is not configured">Use Send Manager Above</button>
+              <button type="button" class="btn btn-primary" id="sendBtn" disabled title="Save the campaign and use the V2 controls above">Use V2 Controls Above</button>
             </div>
           </div>
           <p id="draftProgress" class="muted" role="status" aria-live="polite" style="margin-top:12px">A draft stores the customer list only. WhatsApp marketing consent is not verified yet; no messages will be sent.</p>
-          <p class="muted" style="margin-top:12px">No messages can be sent from this page yet. Database protection and Admin backend are connected; server-side consent/opt-out filtering, sending queue, Meta webhook, and CRM reply routing are still required.</p>
+          <p class="muted" style="margin-top:12px">Saving a draft does not send messages. Select the saved campaign above and use V2 Start or Resume when enabled.</p>
         </section>
       </section>
 
@@ -434,7 +434,7 @@
         byId('reportDetail').textContent =
           `Campaign: ${campaign.campaign_name || '—'} · Status: ${campaign.status || '—'} · ` +
           `Last checked: ${new Date().toLocaleString('en-IN')}`;
-        byId('reportStatus').textContent = 'Report loaded (read-only). Sending remains disabled.';
+        byId('reportStatus').textContent = 'Report loaded (read-only). Use V2 controls to manage sending.';
         byId('reportBody').classList.remove('hide');
       } catch (error) {
         if (requestId !== reportRequestId) return;
@@ -924,7 +924,7 @@
           saved = result.total_recipients ?? saved;
           skippedStop += result.blocked_by_stop || 0;
         }
-        progress.textContent = `Draft saved! Campaign ID: ${currentDraft.id}. Saved recipients: ${saved.toLocaleString('en-IN')}. STOP-blocked in this save: ${skippedStop}. Sending remains disabled; consent must be verified before sending.`;
+        progress.textContent = `Draft saved! Campaign ID: ${currentDraft.id}. Saved recipients: ${saved.toLocaleString('en-IN')}. STOP-blocked in this save: ${skippedStop}. No messages sent by saving. Use V2 controls after eligibility verification.`;
         // Report failure must never be mistaken for a failed draft save.
         try { await loadCampaigns(currentDraft.id); }
         catch (reportError) { console.warn('Report refresh failed after draft save', reportError); }
@@ -974,13 +974,12 @@
   </script>
 
     <script src="ims-admin-callback-reminders-v1.js" defer></script>
-    <script src="ims-whatsapp-send-manager-v1.js" defer></script>
     <script src="ims-general-chat-reply-v1.js" defer></script>
     <script src="ims-whatsapp-customer-notes-v2.js" defer></script>
     <script src="ims-whatsapp-lead-stages-v2.js?v=1" defer></script>
     <script src="ims-dynamic-message-manager-v1.js" defer></script>
     <script src="ims-bulk-optin-ui-v1.js"></script>
     <script src="ims-mobile-only-upload-v1.js?v=2"></script>
-    <script src="ims-whatsapp-progress-v2.js?v=31" defer></script>
+    <script src="ims-whatsapp-progress-v2.js?v=38" defer></script>
 </body>
 </html>
