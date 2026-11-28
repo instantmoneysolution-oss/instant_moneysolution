@@ -7,14 +7,62 @@
 
   const $ = id => document.getElementById(id);
   let busy = false;
+  let controlling = false;
+  let snapshot = null;
+  const commands = ['start','pause','resume','stop'];
+  function allowed(command) {
+    const d = snapshot;
+    if (!d || d.campaign?.id !== $('reportCampaign')?.value) return false;
+    const w = d.worker?.worker_status;
+    const ready = d.v2_sending_enabled === true && Number(d.unresolved_attempts) === 0;
+    if (command === 'start') return ready && !w && d.campaign.status === 'draft' && Number(d.health?.pending_contacts) > 0;
+    if (command === 'resume') return ready && w === 'paused' && d.worker.pause_reason === 'MANUAL_PAUSE';
+    if (command === 'pause') return ['queued','running'].includes(w);
+    return ['queued','running','paused'].includes(w);
+  }
+  function updateControls() {
+    for (const command of commands) {
+      const button = $('ims-v2-' + command);
+      if (button) button.disabled = busy || controlling || !allowed(command);
+    }
+  }
+  async function control(command) {
+    if (busy || controlling || !allowed(command)) return;
+    const id = snapshot.campaign.id;
+    const name = snapshot.campaign.campaign_name;
+    const detail = command === 'stop' ? 'Stop permanently? This campaign cannot be resumed.' : command === 'pause' ? 'Pause new sends? In-flight requests may finish.' : 'Confirm sending approved marketing messages to eligible opted-in contacts?';
+    if (!window.confirm(name + '\n' + detail)) return;
+    controlling = true;
+    updateControls();
+    const feedback = $('ims-v2-control-result');
+    feedback.textContent = 'Submitting ' + command + '...';
+    try {
+      const {data,error} = await supabaseClient.functions.invoke('ims-whatsapp-admin', {body:{action:'campaign_worker_control_v2',campaign_id:id,command,confirmation:'CONFIRM_V2_CAMPAIGN_CONTROL'}});
+      if (error) {
+        let body; try { body = await error.context?.json?.(); } catch (_) {}
+        throw new Error(body?.error || body?.result || error.message || 'Request failed');
+      }
+      if (data?.success !== true || data?.admin !== true) throw new Error(data?.error || data?.result || 'Control not confirmed');
+      feedback.textContent = name + ': ' + data.result;
+    } catch(e) {
+      feedback.textContent = name + ': ' + (e.message || String(e)) + '. Check status before retrying.';
+    } finally {
+      snapshot = null;
+      controlling = false;
+      updateControls();
+      await refreshV2();
+    }
+  }
 
   async function refreshV2() {
     const id = $('reportCampaign')?.value;
     const panel = $('ims-v2-progress');
 
-    if (!panel || busy || panel.offsetWidth === 0) return;
+    if (!panel || busy || controlling || panel.offsetWidth === 0) return;
 
     if (!id) {
+      snapshot = null;
+      updateControls();
       $('ims-v2-status').textContent =
         'Select a saved campaign.';
       $('ims-v2-counts').textContent = '';
@@ -23,6 +71,7 @@
     }
 
     busy = true;
+    updateControls();
 
     try {
       const { data, error } =
@@ -44,7 +93,8 @@
         );
       }
 
-      if ($('reportCampaign')?.value !== id) return;
+      if ($('reportCampaign')?.value !== id || data.campaign?.id !== id) return;
+      snapshot = data;
 
       const h = data.health || {};
       const w = data.worker || {};
@@ -104,14 +154,16 @@
           : 'Not started');
 
       $('ims-v2-notice').textContent =
-        'Background sending: NOT ACTIVATED' +
+        (data.v2_sending_enabled === true ? 'Background sending: ENABLED' : 'Background sending: NOT ACTIVATED') +
         (w.pause_reason ? ' | ' + w.pause_reason : '');
 
     } catch (e) {
+      snapshot = null;
       $('ims-v2-notice').textContent =
         'V2 status error: ' + (e.message || String(e));
     } finally {
       busy = false;
+      updateControls();
     }
   }
 
@@ -184,15 +236,16 @@
       <p id="ims-v2-heartbeat"></p>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" disabled>Start V2</button>
-        <button type="button" disabled>Pause</button>
-        <button type="button" disabled>Resume</button>
-        <button type="button" disabled>Stop</button>
+        <button class="btn" type="button" id="ims-v2-start" disabled>Start V2</button>
+        <button class="btn" type="button" id="ims-v2-pause" disabled>Pause</button>
+        <button class="btn" type="button" id="ims-v2-resume" disabled>Resume</button>
+        <button class="btn" type="button" id="ims-v2-stop" disabled>Stop</button>
         <button type="button" id="ims-v2-refresh">
           Refresh V2
         </button>
       </div>
 
+      <p id="ims-v2-control-result" role="status" aria-live="polite"></p>
       <p id="ims-v2-notice" style="font-weight:600">
         Background sending: NOT ACTIVATED
       </p>
@@ -203,7 +256,8 @@
     manager.insertAdjacentElement('afterend', panel);
 
     $('ims-v2-refresh').addEventListener('click', refreshV2);
-    campaign.addEventListener('change', refreshV2);
+    for (const command of commands) $('ims-v2-' + command).addEventListener('click', () => control(command));
+    campaign.addEventListener('change', () => { snapshot = null; updateControls(); refreshV2(); });
 
     setInterval(() => {
       if (!document.hidden) refreshV2();
