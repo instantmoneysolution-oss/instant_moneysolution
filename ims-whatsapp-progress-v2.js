@@ -84,7 +84,8 @@
         accepted: h.accepted_contacts,
         delivered: h.delivered_contacts,
         read: h.read_contacts,
-        failed: h.failed_contacts
+        failed: h.failed_contacts,
+        skipped: h.skipped_contacts
       };
 
       for (const [key, value] of Object.entries(fields)) {
@@ -136,7 +137,8 @@
       ['accepted', 'Meta Accepted'],
       ['delivered', 'Delivered'],
       ['read', 'Read'],
-      ['failed', 'Failed']
+      ['failed', 'Failed'],
+      ['skipped', 'Skipped']
     ];
 
     panel.innerHTML = `
