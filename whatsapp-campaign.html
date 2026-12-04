@@ -132,7 +132,7 @@
       <nav class="tabs" aria-label="WhatsApp sections">
         <button class="tab active" data-tab="campaign" type="button">📣 WhatsApp Campaign</button>
         <button class="tab" data-tab="chat" type="button">💬 Chat Leads</button>
-        <button class="tab" data-tab="call" type="button">📞 Call Leads</button>
+        <button class="tab" data-tab="call" type="button">📋 Loan Leads</button>
       </nav>
 
       <section id="campaignTab">
@@ -307,7 +307,13 @@
         </section>
       </section>
       <section id="callTab" class="hide">
-        <section class="card" aria-label="Call Leads Inbox">
+        <section class="card" aria-label="Loan Leads">
+          <div class="inbox-toolbar"><div><h3>Loan Leads</h3><p class="help">Loan link leads and manually saved status.</p></div><button class="btn" id="loanRefresh" type="button">Refresh</button></div>
+          <p id="loanStatus" class="muted" role="status" aria-live="polite"></p>
+          <div class="table-wrap"><table><thead><tr><th>Customer Name</th><th>Mobile Number</th><th>Loan Offer Amount</th><th>Click Date &amp; Time (IST)</th><th>Status</th><th>Action</th></tr></thead><tbody id="loanRows"></tbody></table></div>
+          <div class="inbox-pages"><button class="btn" id="loanPrev" type="button" disabled>Previous</button><span id="loanPage">Page 1</span><button class="btn" id="loanNext" type="button" disabled>Next</button></div>
+        </section>
+        <section class="card hide" aria-label="Call Leads Inbox" inert>
           <div class="inbox-toolbar">
             <div><h3>Call Leads Inbox</h3><p class="help" style="margin:0">Customer CALL requests. Callback scheduling will be connected later.</p></div>
             <button class="btn" id="callRefreshBtn" type="button">Refresh Inbox</button>
@@ -774,7 +780,8 @@
       byId('campaignTab').classList.toggle('hide', tabName !== 'campaign');
       byId('chatTab').classList.toggle('hide', tabName !== 'chat');
       byId('callTab').classList.toggle('hide', tabName !== 'call');
-      if (tabName === 'chat' || tabName === 'call') loadInbox(tabName);
+      if (tabName === 'chat') loadInbox(tabName);
+      if (tabName === 'call') loadLoanLeads(0);
     }
 
     function normalizeMobile(value) {
@@ -938,6 +945,52 @@
         updateDraftButton();
       }
     }
+
+    // STEP 54B — Admin-only Loan Leads, no outbound messages.
+    let loanPage = 0, loanSeq = 0, loanBusy = false;
+    const loanStatuses = ['Pending','DISB','Reject','NI'];
+    function loanCell(row, text) {
+      const cell = document.createElement('td'); cell.textContent = String(text ?? ''); row.append(cell); return cell;
+    }
+    async function loadLoanLeads(page = loanPage) {
+      if (loanBusy) return;
+      loanBusy = true; const seq = ++loanSeq;
+      const info = byId('loanStatus'), rows = byId('loanRows');
+      byId('loanRefresh').disabled = byId('loanPrev').disabled = byId('loanNext').disabled = true;
+      rows.replaceChildren(); info.textContent = 'Loading Loan Leads...';
+      try {
+        const result = await adminRequest('loan_leads_list', {page});
+        if (seq !== loanSeq) return;
+        loanPage = page; byId('loanPage').textContent = `Page ${page+1}`;
+        for (const lead of result.leads) {
+          const row = document.createElement('tr');
+          loanCell(row,lead.customer_name); loanCell(row,lead.mobile);
+          loanCell(row,Number(lead.loan_amount).toLocaleString('en-IN',{style:'currency',currency:'INR'}));
+          loanCell(row,new Date(lead.clicked_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}));
+          const state = loanCell(row,lead.status), actions = loanCell(row,'');
+          const edit = document.createElement('button'); edit.type='button'; edit.className='btn'; edit.textContent='Edit'; actions.append(edit);
+          edit.addEventListener('click',()=>{
+            const select=document.createElement('select'); select.setAttribute('aria-label','Loan status');
+            for(const value of loanStatuses){const opt=document.createElement('option'); opt.value=value; opt.textContent=value; select.append(opt);}
+            select.value=lead.status; state.replaceChildren(select);
+            const save=document.createElement('button'), cancel=document.createElement('button');
+            save.type=cancel.type='button'; save.className='btn btn-primary'; cancel.className='btn'; save.textContent='Save'; cancel.textContent='Cancel'; actions.replaceChildren(save,cancel);
+            cancel.addEventListener('click',()=>{state.textContent=lead.status; actions.replaceChildren(edit);});
+            save.addEventListener('click',async()=>{
+              save.disabled=cancel.disabled=select.disabled=true;
+              try { const data=await adminRequest('loan_lead_status_save',{id:lead.id,status:select.value}); lead.status=data.lead.status; state.textContent=lead.status; actions.replaceChildren(edit); info.textContent='Status saved.'; }
+              catch(e){info.textContent='Save failed: '+e.message; save.disabled=cancel.disabled=select.disabled=false;}
+            });
+          }); rows.append(row);
+        }
+        info.textContent=result.leads.length ? `${result.leads.length} lead(s) on this page.` : 'No Loan Leads yet.';
+        byId('loanPrev').disabled=page===0; byId('loanNext').disabled=!result.has_more;
+      } catch(e){info.textContent='Unable to load Loan Leads: '+e.message;}
+      finally {loanBusy=false; byId('loanRefresh').disabled=false;}
+    }
+    byId('loanRefresh').addEventListener('click',()=>loadLoanLeads(loanPage));
+    byId('loanPrev').addEventListener('click',()=>loadLoanLeads(Math.max(0,loanPage-1)));
+    byId('loanNext').addEventListener('click',()=>loadLoanLeads(loanPage+1));
 
     byId('backBtn').addEventListener('click', () => { location.href = 'dashboard.html'; });
     ['chat','call'].forEach(type => {
