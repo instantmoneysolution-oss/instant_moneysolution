@@ -195,17 +195,18 @@
               <b>STOP</b> permanently blocks future marketing campaign messages.
             </div>
 
-            <p class="muted" style="margin-top:13px">Template variable <b>{{1}}</b> will use the mapped Customer Name column.</p>
+            <p class="muted" style="margin-top:13px">Customer Name and Loan Amount are optional for upload. Personalized templates require their matching values before sending.</p>
           </section>
         </div>
 
         <section id="mapCard" class="card hide">
           <h3>3. Map Sheet Columns</h3>
-          <p class="help">Check which Excel columns contain each value. Mobile and Customer Name are required for this template.</p>
+          <p class="help">Check which Excel columns contain each value. Only Mobile Number is required. Customer Name and Loan Amount are optional.</p>
           <div class="mapping">
-            <div class="form-row"><label for="leadColumn">Lead ID (optional)</label><select id="leadColumn"></select></div>
-            <div class="form-row"><label for="nameColumn">Customer Name</label><select id="nameColumn"></select></div>
+            <div class="form-row" style="display:none"><label for="leadColumn">Lead ID (optional)</label><select id="leadColumn"></select></div>
+            <div class="form-row"><label for="nameColumn">Customer Name (optional)</label><select id="nameColumn"></select></div>
             <div class="form-row"><label for="phoneColumn">Mobile</label><select id="phoneColumn"></select></div>
+            <div class="form-row"><label for="amountColumn">Loan Amount (optional)</label><select id="amountColumn"></select></div>
           </div>
         </section>
 
@@ -221,7 +222,7 @@
           <div id="previewEmpty" class="empty">Upload an Excel or CSV sheet to see the customer preview.</div>
           <div id="previewTableWrap" class="table-wrap hide">
             <table>
-              <thead><tr><th>#</th><th>Lead ID</th><th>Customer Name</th><th>Mobile (normalized)</th></tr></thead>
+              <thead><tr><th>#</th><th>Customer Name</th><th>Mobile (normalized)</th><th>Loan Amount</th></tr></thead>
               <tbody id="previewBody"></tbody>
             </table>
             <p id="previewNote" class="muted"></p>
@@ -810,50 +811,47 @@
       if (selected >= 0) select.value = String(selected);
     }
 
+    function parseLoanAmount(value) {
+      const raw = String(value ?? '').trim();
+      if (!raw) return null;
+      const cleaned = raw.replace(/^₹\s*/, '').replace(/,/g, '');
+      if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(cleaned) || Number(cleaned) <= 0) return NaN;
+      return Number(cleaned);
+    }
     function updatePreview() {
-      const lead = byId('leadColumn').value;
-      const name = byId('nameColumn').value;
-      const phone = byId('phoneColumn').value;
-      const hasMappings = name !== '' && phone !== '' && name !== phone;
+      const phone = byId('phoneColumn').value, name = byId('nameColumn').value, amount = byId('amountColumn').value;
+      const mapped = [phone,name,amount].filter(x=>x!=='');
+      const hasMappings = phone !== '' && new Set(mapped).size === mapped.length;
+      const seen = new Set(), valid = [];
       let invalid = 0, duplicates = 0;
-      const seen = new Set();
-      const valid = [];
-      if (hasMappings) {
-        for (const row of sheetRows) {
-          const mobile = normalizeMobile(row[Number(phone)]);
-          const customerName = String(row[Number(name)] ?? '').trim();
-          const leadId = lead === '' ? '' : String(row[Number(lead)] ?? '').trim();
-          if (!mobile || !customerName) { invalid++; continue; }
-          if (seen.has(mobile)) { duplicates++; continue; }
-          seen.add(mobile);
-          valid.push({mobile, customerName, leadId});
-        }
+      if (hasMappings) for (const row of sheetRows) {
+        const mobile = normalizeMobile(row[Number(phone)]);
+        const customerName = name === '' ? 'Valued Customer' : String(row[Number(name)] ?? '').trim() || 'Valued Customer';
+        const loanAmount = amount === '' ? null : parseLoanAmount(row[Number(amount)]);
+        if (!mobile || customerName.length > 160 || Number.isNaN(loanAmount)) { invalid++; continue; }
+        if (seen.has(mobile)) { duplicates++; continue; }
+        seen.add(mobile); valid.push({mobile,customerName,leadId:'',loanAmount});
       }
       validPreviewRecipients = valid;
       updateDraftButton();
-      byId('totalRows').textContent = sheetRows.length.toLocaleString('en-IN');
-      byId('validRows').textContent = valid.length.toLocaleString('en-IN');
-      byId('duplicateRows').textContent = duplicates.toLocaleString('en-IN');
-      byId('invalidRows').textContent = invalid.toLocaleString('en-IN');
-      byId('previewEmpty').classList.toggle('hide', hasMappings && valid.length > 0);
-      byId('previewTableWrap').classList.toggle('hide', !(hasMappings && valid.length > 0));
-      if (!hasMappings) byId('previewEmpty').textContent = 'Select distinct Customer Name and Mobile columns above.';
-      else if (!valid.length) byId('previewEmpty').textContent = 'No valid customers found. Check the sheet headers and mobile numbers.';
-      const body = byId('previewBody');
-      body.replaceChildren();
-      valid.slice(0, 100).forEach((item, i) => {
-        const row = document.createElement('tr');
-        [String(i + 1), item.leadId || '—', item.customerName, item.mobile]
-          .forEach(value => { const cell = document.createElement('td'); cell.textContent = value; row.appendChild(cell); });
-        body.appendChild(row);
+      for (const [id,n] of Object.entries({totalRows:sheetRows.length,validRows:valid.length,duplicateRows:duplicates,invalidRows:invalid})) byId(id).textContent=n.toLocaleString('en-IN');
+      byId('previewEmpty').classList.toggle('hide',hasMappings && valid.length>0);
+      byId('previewTableWrap').classList.toggle('hide',!(hasMappings && valid.length>0));
+      byId('previewEmpty').textContent = hasMappings ? 'No valid customers. Check numbers and loan amounts.' : 'Select Mobile and distinct optional columns.';
+      const body=byId('previewBody'); body.replaceChildren();
+      valid.slice(0,100).forEach((item,i)=>{
+        const tr=document.createElement('tr');
+        [String(i+1),item.customerName,item.mobile,item.loanAmount===null?'—':item.loanAmount.toLocaleString('en-IN',{style:'currency',currency:'INR'})].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});
+        body.appendChild(tr);
       });
-      byId('previewNote').textContent = 'Showing first ' + Math.min(valid.length, 100) + ' of ' + valid.length.toLocaleString('en-IN') + ' unique valid customers. This is a local preview only.';
+      byId('previewNote').textContent=`Showing first ${Math.min(valid.length,100)} of ${valid.length.toLocaleString('en-IN')} valid customers. Local preview only.`;
     }
 
     async function handleSheet(event) {
       clearError();
       sheetHeaders = [];
       sheetRows = [];
+      for (const id of ["leadColumn","nameColumn","phoneColumn","amountColumn"]) fillSelect(id,-1);
       sheetRevision++;
       currentDraft = null;
       byId('draftProgress').textContent = 'Draft not saved. Select a sheet to continue.';
@@ -871,11 +869,15 @@
         if (!workbook.SheetNames.length) throw new Error('The file has no sheets.');
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
         const rows = XLSX.utils.sheet_to_json(sheet, {header:1, raw:false, defval:'', blankrows:false});
-        if (rows.length < 2) throw new Error('Add a header row and at least one customer row.');
-        sheetHeaders = rows[0].map(v => String(v ?? '').trim());
-        sheetRows = rows.slice(1).filter(row => row.some(value => String(value ?? '').trim() !== ''));
+        if (!rows.length) throw new Error('Empty sheet.');
+        const headerless = rows[0].length === 1 && !!normalizeMobile(rows[0][0]);
+        if (!headerless && rows.length < 2) throw new Error('Add a header row and at least one customer row.');
+        sheetHeaders = headerless ? ['Mobile'] : rows[0].map(v => String(v ?? '').trim());
+        sheetRows = (headerless ? rows : rows.slice(1)).filter(row => row.some(value => String(value ?? '').trim() !== ''));
+        if (event.target.files?.[0] !== file) return;
         if (!sheetHeaders.length) throw new Error('Header row is missing.');
-        fillSelect('leadColumn', findColumn(['lead id','leadid','id']));
+        fillSelect('leadColumn', -1);
+        fillSelect('amountColumn', findColumn(['loan amount','loan offer amount','offer amount','amount','pre qualified amount']));
         fillSelect('nameColumn', findColumn(['customer name','customername','name','full name']));
         fillSelect('phoneColumn', findColumn(['mobile','mobile no','mobile number','phone','phone number','contact number','whatsapp number']));
         byId('fileInfo').textContent = file.name + ' · ' + sheetRows.length.toLocaleString('en-IN') + ' non-empty rows · First worksheet used';
@@ -901,6 +903,7 @@
       if (!confirm(`Save ${validPreviewRecipients.length.toLocaleString('en-IN')} customers as a DRAFT? No WhatsApp messages will be sent.`)) return;
 
       const signature = JSON.stringify([campaignName, templateName, fileName, sheetRevision, mappingRevision]);
+      const recipientsToSave = validPreviewRecipients.slice();
       savingDraft = true;
       updateDraftButton();
       const progress = byId('draftProgress');
@@ -917,13 +920,14 @@
         let saved = 0;
         let skippedStop = 0;
         const size = 250;
-        for (let i = 0; i < validPreviewRecipients.length; i += size) {
-          const batch = validPreviewRecipients.slice(i, i + size).map(item => ({
+        for (let i = 0; i < recipientsToSave.length; i += size) {
+          const batch = recipientsToSave.slice(i, i + size).map(item => ({
             lead_id: item.leadId,
             customer_name: item.customerName,
-            mobile: item.mobile
+            mobile: item.mobile,
+            loan_amount: item.loanAmount ?? null
           }));
-          progress.textContent = `Saving batch ${Math.floor(i / size) + 1} of ${Math.ceil(validPreviewRecipients.length / size)}. Please keep this page open. No messages are being sent.`;
+          progress.textContent = `Saving batch ${Math.floor(i / size) + 1} of ${Math.ceil(recipientsToSave.length / size)}. Please keep this page open. No messages are being sent.`;
           const result = await adminRequest('append_recipients', {
             campaign_id: currentDraft.id,
             recipients: batch
@@ -1019,7 +1023,7 @@
     byId('refreshReportBtn').addEventListener('click', loadCampaignReport);
     document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => setTab(tab.dataset.tab)));
     byId('sheetFile').addEventListener('change', handleSheet);
-    ['leadColumn','nameColumn','phoneColumn'].forEach(id => byId(id).addEventListener('change', () => { mappingRevision++; updatePreview(); }));
+    ['leadColumn','nameColumn','phoneColumn','amountColumn'].forEach(id => byId(id).addEventListener('change', () => { mappingRevision++; updatePreview(); }));
     byId('campaignName').addEventListener('input', updateDraftButton);
     byId('template').addEventListener('change', updateDraftButton);
     byId('saveDraftBtn').addEventListener('click', saveDraft);
@@ -1032,7 +1036,7 @@
     <script src="ims-whatsapp-lead-stages-v2.js?v=1" defer></script>
     <script src="ims-dynamic-message-manager-v1.js" defer></script>
     <script src="ims-bulk-optin-ui-v1.js"></script>
-    <script src="ims-mobile-only-upload-v1.js?v=2"></script>
+    <!-- STEP 58: mobile-only importer integrated in this page -->
     <script src="ims-whatsapp-progress-v2.js?v=38" defer></script>
 </body>
 </html>
