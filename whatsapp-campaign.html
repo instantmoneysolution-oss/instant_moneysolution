@@ -103,6 +103,24 @@
     @media(max-width:780px) { .grid,.mapping {grid-template-columns:1fr;} .stats,.report-stats {grid-template-columns:repeat(2,minmax(0,1fr));} header {align-items:flex-start; flex-direction:column;} }
     @media(max-width:430px) { .stats {grid-template-columns:1fr 1fr;} .wrapper {padding:0 11px 30px;} .card {padding:15px;} }
   </style>
+  
+<style>
+/* IMS: hide only the duplicate legacy report; retain its DOM for JS. */
+#reportBody > .report-stats,
+#reportDetail,
+#ims-legacy-report-notice {
+    display: none !important;
+}
+
+/* IMS: retain sync, status and selected-template preview, hide editor. */
+#ims-mm > :has(~ #ims-mm-selected):not(strong:has(+ #ims-mm-selected)):not(.ims-mm-actions:has(#ims-mm-sync)):not(#ims-mm-status) {
+    display: none !important;
+}
+#ims-mm .ims-mm-actions:has(#ims-mm-sync) > :not(#ims-mm-sync) {
+    display: none !important;
+}
+</style>
+
 </head>
 <body>
   <header>
@@ -162,7 +180,7 @@
             </div>
             <p class="muted" id="reportDetail"></p>
           </div>
-          <div class="notice" style="margin-top:13px">
+          <div id="ims-legacy-report-notice" class="notice" style="margin-top:13px">
             <b>Delivery report is read-only. Use the V2 Campaign Controls above to start or resume campaigns.</b> These figures come from current database records; Meta accepting a message does not confirm delivery. Delivery events are not applied by this read-only report. Status reconciler and live delivery verification are still pending.
           </div>
         </section>
